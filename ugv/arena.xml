@@ -21,11 +21,21 @@
     <geom type="box" pos="0 -4.1 .25" size="5.2 .1 .25" material="wall"/>
     <geom type="box" pos="5.1 0 .25" size=".1 4 .25" material="wall"/>
     <geom type="box" pos="-5.1 0 .25" size=".1 4 .25" material="wall"/>
-    <geom type="box" pos="0 0 .4" size=".45 .7 .4" material="block"/>
-    <geom type="box" pos="-2 2.4 .3" size=".85 .32 .3" material="block"/>
-    <geom type="box" pos="2.6 -2 .35" size=".4 .85 .35" material="block"/>
-    <geom type="cylinder" pos="2.3 2 .45" size=".56 .45" material="block"/>
-    <geom type="cylinder" pos="-2.4 -2 .35" size=".48 .35" material="block"/>
+    <body name="obstacle0" mocap="true" pos="0 0 .4" >
+      <geom type="box" size=".45 .7 .4" material="block"/>
+    </body>
+    <body name="obstacle1" mocap="true" pos="-2 2.4 .3" >
+      <geom type="box" size=".85 .32 .3" material="block"/>
+    </body>
+    <body name="obstacle2" mocap="true" pos="2.6 -2 .35" >
+      <geom type="box" size=".4 .85 .35" material="block"/>
+    </body>
+    <body name="obstacle3" mocap="true" pos="2.3 2 .45" >
+      <geom type="cylinder" size=".56 .45" material="block"/>
+    </body>
+    <body name="obstacle4" mocap="true" pos="-2.4 -2 .35" >
+      <geom type="cylinder" size=".48 .35" material="block"/>
+    </body>
     <body name="rover" pos="-3.8 0 .122">
       <freejoint/>
       <geom type="box" size=".29 .19 .07" pos="0 0 .04" mass="4" rgba=".02 .65 .69 1"/>
