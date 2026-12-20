@@ -1,0 +1,61 @@
+<mujoco model="Scout">
+  <option timestep="0.002" integrator="implicitfast"/>
+  <asset>
+    <texture name="grid" type="2d" builtin="checker" rgb1=".23 .30 .36" rgb2=".26 .34 .40" width="256" height="256"/>
+    <material name="floor" texture="grid" texrepeat="1 1" texuniform="true"/>
+    <material name="wall" rgba=".48 .59 .68 1"/>
+    <material name="block" rgba=".97 .36 .12 1"/>
+  </asset>
+  <default>
+    <geom solref=".008 1"/>
+    <site size=".016" rgba=".1 1 .85 1"/>
+    <default class="wheel">
+      <joint type="hinge" axis="0 1 0" damping=".015"/>
+      <geom type="cylinder" size=".12 .04" zaxis="0 1 0" mass=".5" rgba=".05 .07 .09 1"/>
+    </default>
+  </default>
+  <worldbody>
+    <light pos="0 0 7" directional="true" dir=".25 -.35 -1"/>
+    <geom name="floor" type="plane" size="6 5 .1" material="floor"/>
+    <geom type="box" pos="0 4.1 .25" size="5.2 .1 .25" material="wall"/>
+    <geom type="box" pos="0 -4.1 .25" size="5.2 .1 .25" material="wall"/>
+    <geom type="box" pos="5.1 0 .25" size=".1 4 .25" material="wall"/>
+    <geom type="box" pos="-5.1 0 .25" size=".1 4 .25" material="wall"/>
+    <geom type="box" pos="0 0 .4" size=".45 .7 .4" material="block"/>
+    <geom type="box" pos="-2 2.4 .3" size=".85 .32 .3" material="block"/>
+    <geom type="box" pos="2.6 -2 .35" size=".4 .85 .35" material="block"/>
+    <geom type="cylinder" pos="2.3 2 .45" size=".56 .45" material="block"/>
+    <geom type="cylinder" pos="-2.4 -2 .35" size=".48 .35" material="block"/>
+    <body name="rover" pos="-3.8 0 .122">
+      <freejoint/>
+      <geom type="box" size=".29 .19 .07" pos="0 0 .04" mass="4" rgba=".02 .65 .69 1"/>
+      <geom type="box" size=".16 .15 .035" pos="-.06 0 .145" mass=".5" rgba=".08 .15 .22 1"/>
+      <geom type="box" size=".035 .16 .03" pos=".24 0 .14" mass=".1" rgba="1 .83 .24 1"/>
+      <!-- Low-friction spherical supports -->
+      <geom type="sphere" pos="-.23 0 -.08" size=".04" mass=".1" priority="1" friction=".01 .001 .001"/>
+      <geom type="sphere" pos=".23 0 -.08" size=".04" mass=".1" priority="1" friction=".01 .001 .001"/>
+      <body pos="0 .235 0" childclass="wheel">
+        <joint name="left"/><geom/>
+        <geom size=".065 .006" pos="0 .04 0" rgba=".85 .89 .92 1" mass=".02"/>
+      </body>
+      <body pos="0 -.235 0" childclass="wheel">
+        <joint name="right"/><geom/>
+        <geom size=".065 .006" pos="0 -.04 0" rgba=".85 .89 .92 1" mass=".02"/>
+      </body>
+      <geom type="box" pos=".28 0 .07" size=".012 .35 .012" mass="0" contype="0" conaffinity="0" rgba=".09 .14 .19 1"/>
+      <site name="center" pos=".30 0 .07" zaxis="1 0 0"/>
+      <site name="fl" pos=".30 .34 .07" zaxis="1 0 0"/>
+      <site name="fr" pos=".30 -.34 .07" zaxis="1 0 0"/>
+      <site name="l" pos=".30 .18 .07" zaxis="1 1 0"/>
+      <site name="r" pos=".30 -.18 .07" zaxis="1 -1 0"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <velocity joint="left" kv="3" forcerange="-2 2"/>
+    <velocity joint="right" kv="3" forcerange="-2 2"/>
+  </actuator>
+  <sensor>
+    <rangefinder site="center"/><rangefinder site="fl"/><rangefinder site="fr"/>
+    <rangefinder site="l"/><rangefinder site="r"/>
+  </sensor>
+</mujoco>
