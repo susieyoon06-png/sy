@@ -3,19 +3,60 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
+#include <stdlib.h>
+
+typedef struct {
+    int manual, up, down, left, right;
+} Input;
+
+static void reset_course(const mjModel *m,mjData *d,unsigned seed){
+    mj_resetData(m,d);
+    if(seed){
+        srand(seed);
+        // Shuffle separated cells, then jitter each center within its cell.
+        int cells[]={0,1,2,4,5,6,7,8};
+        for(int i=0;i<m->nmocap;i++){
+            int j=i+rand()%(8-i), cell=cells[j];
+            cells[j]=cells[i];
+            double *pos=d->mocap_pos+3*i;
+            pos[0]=3.0*(cell%3-1)+.6*((double)rand()/RAND_MAX-.5);
+            pos[1]=2.42*(cell/3-1)+.30*((double)rand()/RAND_MAX-.5);
+        }
+    }
+    mj_forward(m,d);
+}
+
+static void arrow(Input *in,SDL_Scancode key,int pressed){
+    switch(key){
+        case SDL_SCANCODE_UP: in->up=pressed; break;
+        case SDL_SCANCODE_DOWN: in->down=pressed; break;
+        case SDL_SCANCODE_LEFT: in->left=pressed; break;
+        case SDL_SCANCODE_RIGHT: in->right=pressed; break;
+        default: return;
+    }
+    if(pressed) in->manual=1;
+}
 
 typedef struct {
     int turn, completed;
     double since, front, ray[5];
 } Driver;
 
-static void drive(mjData *d, Driver *a) {
+static void drive(mjData *d, Driver *a,Input in) {
     for(int i=0;i<5;i++){
         double r=d->sensordata[i];
         a->ray[i]=r<0 ? 4 : fmin(4,r);
     }
     double *r=a->ray;
     a->front=fmin(r[0],fmin(r[1],r[2]));
+    if(in.manual){
+        a->turn=0;
+        double v=.85*(in.up-in.down), delta=.235*1.9*(in.left-in.right);
+        d->ctrl[0]=(v-delta)/.12;
+        d->ctrl[1]=(v+delta)/.12;
+        return;
+    }
     // Lock direction until the entire front clears.
     if(!a->turn && a->front<.85){
         a->turn=r[3]+r[1]>=r[4]+r[2]?1:-1;
@@ -31,12 +72,13 @@ static void drive(mjData *d, Driver *a) {
 }
 
 static int test(const mjModel *m,mjData *d){
+    Input in={0};
     Driver a={0};
     double distance=0, resumed=0;
     int hits=0;
     for(int i=0;i<60000;i++){
         int previous=a.turn;
-        drive(d,&a);
+        drive(d,&a,in);
         if(previous!=a.turn && d->time<12)
             printf("%.2fs front %.2fm %s\n",d->time,a.front,a.turn>0?"LEFT":a.turn?"RIGHT":"FORWARD");
         double x=d->qpos[0],y=d->qpos[1];
@@ -48,7 +90,8 @@ static int test(const mjModel *m,mjData *d){
             const mjContact *c=d->contact+j;
             for(int k=0;k<2;k++){
                 int g=c->geom[k];
-                if(m->geom_bodyid[g]==0 && m->geom_type[g]!=mjGEOM_PLANE) hits++;
+                int body=m->geom_bodyid[g];
+                if((body==0 && m->geom_type[g]!=mjGEOM_PLANE) || m->body_mocapid[body]>=0) hits++;
             }
         }
     }
@@ -57,7 +100,7 @@ static int test(const mjModel *m,mjData *d){
     return !(hits==0 && distance>35 && resumed>.3 && a.completed>=5);
 }
 
-static int show(mjModel *m,mjData *d){
+static int show(mjModel *m,mjData *d,unsigned seed){
     if(SDL_Init(SDL_INIT_VIDEO)) return fprintf(stderr,"%s\n",SDL_GetError());
     SDL_Window *w=SDL_CreateWindow("Scout | Autonomous UGV",SDL_WINDOWPOS_CENTERED,
         SDL_WINDOWPOS_CENTERED,1100,800,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE);
@@ -76,6 +119,7 @@ static int show(mjModel *m,mjData *d){
     mjv_makeScene(m,&sc,500);
     mjr_defaultContext(&ctx);
     mjr_makeContext(m,&ctx,mjFONTSCALE_150);
+    Input in={0};
     Driver a={0};
     int paused=0,follow=0,quit=0;
     Uint32 last=SDL_GetTicks();
@@ -84,15 +128,22 @@ static int show(mjModel *m,mjData *d){
         SDL_Event e;
         while(SDL_PollEvent(&e)){
             if(e.type==SDL_QUIT) quit=1;
+            if(e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_FOCUS_LOST)
+                in=(Input){.manual=in.manual};
+            if(e.type==SDL_KEYUP || (e.type==SDL_KEYDOWN && !e.key.repeat))
+                arrow(&in,e.key.keysym.scancode,e.type==SDL_KEYDOWN);
             if(e.type!=SDL_KEYDOWN || e.key.repeat) continue;
             switch(e.key.keysym.scancode){
                 default: break;
                 case SDL_SCANCODE_ESCAPE: quit=1; break;
                 case SDL_SCANCODE_SPACE: paused=!paused; break;
                 case SDL_SCANCODE_C: follow=!follow; break;
+                case SDL_SCANCODE_M: in=(Input){.manual=!in.manual}; break;
+                case SDL_SCANCODE_N:
                 case SDL_SCANCODE_R:
-                    mj_resetData(m,d);
-                    mj_forward(m,d);
+                    if(e.key.keysym.scancode==SDL_SCANCODE_N) seed=seed%999999+1;
+                    reset_course(m,d,seed);
+                    in=(Input){.manual=in.manual};
                     a=(Driver){0};
                     pending=0;
                     last=SDL_GetTicks();
@@ -103,11 +154,11 @@ static int show(mjModel *m,mjData *d){
         if(!paused) pending+=fmin(.1,(now-last)*.001);
         last=now;
         while(pending>=m->opt.timestep){
-            drive(d,&a);
+            drive(d,&a,in);
             mj_step(m,d);
             pending-=m->opt.timestep;
         }
-        drive(d,&a);
+        drive(d,&a,in);
         cam.azimuth=90;
         cam.elevation=follow?-48:-72;
         cam.distance=follow?4.5:12.8;
@@ -127,10 +178,11 @@ static int show(mjModel *m,mjData *d){
         SDL_GL_GetDrawableSize(w,&box.width,&box.height);
         mjr_render(box,&sc,&ctx);
         char status[180];
-        snprintf(status,sizeof status,"%s   %.1fs   %s     Front %.2f m     L %.2f m     R %.2f m     Turns %d",
-            follow?"FOLLOW":"MAP",d->time,paused?"PAUSED":a.turn>0?"LEFT":a.turn?"RIGHT":"FORWARD",a.front,a.ray[3],a.ray[4],a.completed);
+        snprintf(status,sizeof status,"#%u   %s   %.1fs   %s   %s    Front %.2fm   L %.2fm   R %.2fm",
+            seed,
+            follow?"FOLLOW":"MAP",d->time,in.manual?"MANUAL":"AUTO",paused?"PAUSED":in.manual?(in.up?"FWD":in.down?"REV":in.left?"LEFT":in.right?"RIGHT":"STOP"):a.turn>0?"LEFT":a.turn?"RIGHT":"FORWARD",a.front,a.ray[3],a.ray[4]);
         mjr_overlay(mjFONT_SHADOW,mjGRID_TOPLEFT,box,status,NULL,&ctx);
-        mjr_overlay(mjFONT_SHADOW,mjGRID_BOTTOMLEFT,box,"Space  Pause     C  Camera     R  Reset     Esc  Quit",NULL,&ctx);
+        mjr_overlay(mjFONT_SHADOW,mjGRID_BOTTOMLEFT,box,"Arrows Drive   M Auto/Manual   N New   R Reset   C View   Space Pause   Esc Quit",NULL,&ctx);
         SDL_GL_SwapWindow(w);
         SDL_Delay(2);
     }
@@ -147,8 +199,12 @@ int main(int argc,char **argv){
     mjModel *m=mj_loadXML("arena.xml",NULL,error,sizeof error);
     if(!m){fprintf(stderr,"%s\n",error);return 1;}
     mjData *d=mj_makeData(m);
-    mj_forward(m,d);
-    int result=argc>1 && !strcmp(argv[1],"--test")?test(m,d):show(m,d);
+    int testing=argc>1 && !strcmp(argv[1],"--test");
+    unsigned seed=testing?0:1+(unsigned)time(NULL)%999999;
+    if(argc>2 && (testing || !strcmp(argv[1],"--seed"))) seed=strtoul(argv[2],NULL,10);
+    if(m->nmocap!=5){fprintf(stderr,"Expected 5 obstacles\n");return 1;}
+    reset_course(m,d,seed);
+    int result=testing?test(m,d):show(m,d,seed);
     mj_deleteData(d);
     mj_deleteModel(m);
     return result;
